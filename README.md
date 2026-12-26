@@ -8,7 +8,9 @@ Run `npm test`, `npm run lint`, `npm run build`. For browser tests install Chrom
 
 ## Cloudflare
 
-The supplied Workers hostname is https://syntrix-react.sharan2717.workers.dev and the existing wrangler.jsonc handles static SPA routing. For Pages Git integration use main, the frontend repository root, npm run build, dist and public/_redirects. Before an authorized deployment set VITE_API_URL to the actual ngrok HTTPS origin and VITE_WS_URL to its wss equivalent with /ws/v1 appended. Rebuild whenever they change. No credentials belong in VITE variables. Confirm backend origin allowlists and test direct refresh of /ajith, WSS reconnect, CSV downloads and ngrok interstitial behavior. Never rely on hidden owner controls for security. See API_CONTRACT.md.
+The Workers hostname is https://syntrix-react.sharan2717.workers.dev. Build with `npm run build` and deploy the `dist` assets using `wrangler.jsonc`. Its `assets.not_found_handling` setting handles SPA navigation. Leave out the catch-all `_redirects` rewrite to avoid a redirect loop.
+
+Before an authorized deployment set VITE_API_URL to the actual backend HTTPS origin and VITE_WS_URL to its wss equivalent with /ws/v1 appended. Rebuild whenever they change. No credentials belong in VITE variables. Confirm backend origin allowlists and test direct refresh of /ajith, WSS reconnect, CSV downloads and ngrok interstitial behavior. Never rely on hidden owner controls for security. See API_CONTRACT.md.
 
 All three workspaces can use Add to journal from History. New records capture the selected chart by default. Pan or zoom before saving, disable capture or select a PNG, JPEG or WebP file. Use Correct record to replace an image. Open a thumbnail to enlarge or download it. Keep sensitive information out of screenshots.
 
