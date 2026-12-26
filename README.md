@@ -1,75 +1,17 @@
-# React + TypeScript + Vite
+# Syntrix dashboard
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Run in trade-monitor with Node 26 LTS. Install with `npm ci`, copy .env.example to .env.local if needed and run `npm run dev`. Start the separate backend on loopback port 5012. Open http://localhost:5173/owner or /ajith and /malai. The root is a workspace selector. URLs provide no authentication.
 
-Currently, two official plugins are available:
+Choose Charts for M15 or Asterix for M1. Tap a completed candle or use New setup and select the most recent completed candle. Confirm the timestamp, direction and levels. Expand a setup to inspect events or edit its rules. History lists terminal setups. Journal records manually entered trades. No action sends a broker order.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Run `npm test`, `npm run lint`, `npm run build`. For browser tests install Chromium with `npx playwright install chromium` and run `npm run e2e`. Tests require the adjacent backend-python virtual environment, and use isolated mock services on 5011 and 5181.
 
-## React Compiler
+## Cloudflare
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+The supplied Workers hostname is https://syntrix-react.sharan2717.workers.dev and the existing wrangler.jsonc handles static SPA routing. For Pages Git integration use main, the frontend repository root, npm run build, dist and public/_redirects. Before an authorized deployment set VITE_API_URL to the actual ngrok HTTPS origin and VITE_WS_URL to its wss equivalent with /ws/v1 appended. Rebuild whenever they change. No credentials belong in VITE variables. Confirm backend origin allowlists and test direct refresh of /ajith, WSS reconnect, CSV downloads and ngrok interstitial behavior. Never rely on hidden owner controls for security. See API_CONTRACT.md.
 
-## Expanding the ESLint configuration
+All three workspaces can use Add to journal from History. New records capture the selected chart by default. Pan or zoom before saving, disable capture or select a PNG, JPEG or WebP file. Use Correct record to replace an image. Open a thumbnail to enlarge or download it. Keep sensitive information out of screenshots.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+## Pair trend feeds
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
-```
-
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
-```
+Charts and Asterix show two independent MJPEG windows. EURUSD / GBPUSD uses /video_feed_2 and NAS100 / US500 uses /video_feed_1. Local Vite development on loopback uses the source on http://127.0.0.1:5001. Hosted builds use https://appraisal-joining-waving.ngrok-free.dev. Set VITE_TREND_BASE_URL to change the origin before starting or building. Leave the monitoring API on its separate port. These streams are display only and never determine setup validity. Live indicates an image was received. It cannot guarantee source freshness. Collapse either feed to disconnect. Streaming consumes bandwidth on the serving origin.

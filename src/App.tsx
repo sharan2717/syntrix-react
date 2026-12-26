@@ -1,122 +1,657 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useState, lazy, Suspense } from "react";
+import { Link, Routes, Route } from "react-router-dom";
+import {
+  Activity,
+  Timer,
+  BookOpen,
+  ChartCandlestick,
+  ChevronRight,
+  History,
+  Layers3,
+  Plus,
+  Settings2,
+  ScanLine,
+  Radio,
+} from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
-function App() {
-  const [count, setCount] = useState(0)
-
+import { TrendWindow } from "./TrendWindow";
+import { Button } from "./components/ui/button";
+import { Editor, Form, Journal, TradeForm, Sheet } from "./Forms";
+import {
+  local,
+  api,
+  pretty,
+  request,
+  slugs,
+  workspaceNames,
+  symbols,
+  marketPairs,
+  terminal,
+  useDesk,
+  useStream,
+  periodOf,
+  type Timeframe,
+  type Snapshot,
+  type Setup,
+  type Candle,
+  type EventRow,
+} from "./api";
+const Chart = lazy(() => import("./Chart"));
+const tabs = ["Charts", "Asterix", "Setups", "History", "Journal"];
+const icons = [ChartCandlestick, Timer, Layers3, History, BookOpen];
+function Brand() {
+  return (
+    <Link to="/" className="brand">
+      <Activity size={29} strokeWidth={2.7} />
+      Syntrix
+    </Link>
+  );
+}
+function Desk({ slug }: { slug: string }) {
+  const { symbol, pick } = useDesk();
+  const qc = useQueryClient(),
+    owner = slug === "owner",
+    path = "/workspaces/" + slug;
+  const { frame, online, alert } = useStream(slug);
+  const { data, error } = useQuery({
+    queryKey: [slug, "snapshot"],
+    queryFn: () => request<Snapshot>(path + "/snapshot"),
+    refetchInterval: 15000,
+  });
+  const [tab, go] = useState("Charts"),
+    [chosen, select] = useState(""),
+    [modal, open] = useState(""),
+    [bar, setBar] = useState<Candle>(),
+    [filter, search] = useState(""),
+    [notice, tell] = useState(""),
+    [expanded, expand] = useState(false);
+  const [firstFeed, setFirstFeed] = useState(2);
+  const [timeframe, changePeriod] = useState<Timeframe>("M15");
+  const chartTab = tab === "Charts" || tab === "Asterix";
+  const health = frame?.health || data?.health,
+    zone = data?.preferences.timezone || "Asia/Kolkata";
+  const all = data?.setups || [],
+    active = all.filter((x) => !terminal.includes(x.state)),
+    setup = all.find((x) => x.id === chosen);
+  const { data: events } = useQuery({
+    queryKey: [slug, "events", chosen],
+    enabled: !!chosen,
+    queryFn: () => request<EventRow[]>(path + "/setups/" + chosen + "/events"),
+  });
+  const { data: stats } = useQuery({
+    queryKey: [slug, "stats"],
+    queryFn: () =>
+      request<{
+        total: number;
+        rate: number;
+        resets: number;
+        mean_seconds: number;
+        outcomes: Record<string, number>;
+      }>(path + "/analytics"),
+  });
+  function close() {
+    open("");
+    setBar(undefined);
+    qc.invalidateQueries({ queryKey: [slug] });
+  }
+  function choose(s: string) {
+    pick(s);
+    if (s !== symbol) select("");
+  }
+  async function action(s: Setup, a: string) {
+    try {
+      await request(path + "/setups/" + s.id + "/" + a, "POST");
+      close();
+    } catch (e) {
+      tell(String(e));
+    }
+  }
+  const shown = (
+    chartTab
+      ? active.filter((x) => periodOf(x) === timeframe)
+      : tab === "History"
+        ? all.filter((x) => terminal.includes(x.state))
+        : all
+  ).filter((x) =>
+    [
+      x.symbol,
+      periodOf(x),
+      x.state,
+      x.direction,
+      local(x.config.reference_open_at, zone),
+    ]
+      .join(" ")
+      .toLowerCase()
+      .includes(filter.toLowerCase()),
+  );
   return (
     <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
+      {alert && (
+        <div role="status" className="toast">
+          {alert}
         </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
+      )}
+      <header>
+        <Brand />
+        <nav>
+          {tabs.map((name, i) => {
+            const Icon = icons[i];
+            return (
+              <button
+                key={name}
+                className={tab === name ? "on" : ""}
+                onClick={() => {
+                  if (name === "Charts" || name === "Asterix") {
+                    const next = name === "Asterix" ? "M1" : "M15";
+                    if (next !== periodOf(setup)) select("");
+                    changePeriod(next);
+                  }
+                  go(name);
+                  search("");
+                }}
+              >
+                <Icon size={17} />
+                {name}
+              </button>
+            );
+          })}
+        </nav>
+        <div className="tools">
+          <span className="badge">{workspaceNames[slug]}</span>
+          <button aria-label="Settings" onClick={() => open("Settings")}>
+            <Settings2 size={18} />
+          </button>
+        </div>
+      </header>
+      <main>
+        <div className="row title">
+          <div>
+            <h1>{tab === "Charts" ? "Market overview" : tab}</h1>
+            <div className="line">
+              <span
+                className={
+                  online && health?.worker && health.db ? "green" : "red"
+                }
+              >
+                <Radio size={14} />{" "}
+                {!online
+                  ? "Disconnected"
+                  : !health?.db
+                    ? "Database unavailable"
+                    : !health.worker
+                      ? "Feed offline"
+                      : "Connected"}
+              </span>
+              <em>
+                {health?.mode === "mock"
+                  ? "Mock data"
+                  : health?.mode === "mt5"
+                    ? "MT5"
+                    : "Waiting"}
+              </em>
+              <small>
+                {health && local(health.server_time, zone).slice(11)} {zone}
+              </small>
+            </div>
+          </div>
+          {tab !== "Journal" && (
+            <Button disabled={!data || !online} onClick={() => open("New")}>
+              <Plus size={18} />
+              New setup
+            </Button>
+          )}
+        </div>
+        {(error || notice) && (
+          <p role="alert" onClick={() => tell("")}>
+            {notice || "Cannot load workspace. Retrying…"}
           </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
+        )}
+        {chartTab ? (
+          <div className="switch pair-switch">
+            {marketPairs.map((pair) => (
+              <button
+                key={pair.feed}
+                className={pair.symbols.includes(symbol) ? "on" : ""}
+                aria-pressed={pair.symbols.includes(symbol)}
+                onClick={() => {
+                  setFirstFeed(pair.feed);
+                  choose(pair.symbols[0]);
+                }}
+              >
+                {pair.symbols.join(" / ")}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="switch">
+            {symbols.map((s) => (
+              <button
+                key={s}
+                className={s === symbol ? "on" : ""}
+                onClick={() => choose(s)}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        )}
+        {tab === "Journal" ? (
+          <Journal
+            timeframe={timeframe}
+            symbol={symbol}
+            zone={zone}
+            path={path}
+          />
+        ) : (
+          <div className={chartTab ? "layout" : "stack"}>
+            {chartTab && (
+              <section className={"gridCharts " + (expanded ? "expanded" : "")}>
+                {marketPairs.map((pair) => {
+                  const selected = pair.symbols.includes(symbol);
+                  if (expanded && !selected) return null;
+                  return (
+                    <section
+                      key={pair.feed}
+                      className={
+                        "pair-group " +
+                        (selected ? "selected " : "") +
+                        (firstFeed === pair.feed ? "first-pair" : "")
+                      }
+                      aria-label={pair.symbols.join(" / ")}
+                    >
+                      <div className="pair-heading">
+                        <h2>{pair.symbols.join(" / ")}</h2>
+                        <span>{pair.category}</span>
+                      </div>
+                      <div className="pair-content">
+                        {pair.symbols.map((s) => {
+                          const i = symbols.indexOf(s);
+                          if (expanded && s !== symbol) return null;
+                          const q = health?.quotes[s];
+                          return (
+                            <article
+                              key={s}
+                              className={
+                                "tile " + (s === symbol ? "picked" : "")
+                              }
+                              onPointerDown={() => choose(s)}
+                            >
+                              <div className="row instrument">
+                                <button
+                                  aria-label={"Select " + s}
+                                  onClick={() => choose(s)}
+                                >
+                                  <span className={"coin c" + i}>
+                                    {["€", "£", "N", "S"][i]}
+                                  </span>
+                                  <strong>{s}</strong>
+                                  <small>{timeframe}</small>
+                                </button>
+                                <button
+                                  aria-label={
+                                    expanded
+                                      ? "Restore charts"
+                                      : "Expand " + s + " chart"
+                                  }
+                                  onClick={() => {
+                                    choose(s);
+                                    expand(!expanded);
+                                  }}
+                                >
+                                  <ScanLine size={17} />
+                                </button>
+                              </div>
+                              <div className="quote">
+                                {q?.bid || "—"}{" "}
+                                <small>Ask {q?.ask || "—"}</small>
+                                {q?.status !== "FRESH" && <em>{q?.status}</em>}
+                              </div>
+                              <Suspense
+                                fallback={
+                                  <div className="plot">Loading chart...</div>
+                                }
+                              >
+                                <Chart
+                                  timeframe={timeframe}
+                                  key={timeframe}
+                                  symbol={s}
+                                  zone={zone}
+                                  current={
+                                    timeframe === "M1"
+                                      ? frame?.minute_bars?.[s]
+                                      : frame?.bars[s]
+                                  }
+                                  setup={
+                                    setup?.symbol === s &&
+                                    periodOf(setup) === timeframe
+                                      ? setup
+                                      : undefined
+                                  }
+                                  events={events}
+                                  onSelect={(b) => {
+                                    choose(s);
+                                    setBar(b);
+                                    open("New");
+                                  }}
+                                />
+                              </Suspense>
+                            </article>
+                          );
+                        })}
+                        <TrendWindow pair={pair} />
+                      </div>
+                    </section>
+                  );
+                })}
+              </section>
+            )}
+            <aside className="panel">
+              <div className="row">
+                <h2>{chartTab ? "Active setups" : "Monitoring"}</h2>
+                <span className="badge">{shown.length}</span>
+              </div>
+              {!chartTab && (
+                <>
+                  <p>
+                    {stats?.total || 0} setups · {stats?.rate ?? "—"}% confirmed
+                    · {stats?.resets || 0} resets
+                  </p>
+                  <details>
+                    <summary>Outcomes and timing</summary>
+                    <p>
+                      Mean time to confirm{" "}
+                      {stats?.mean_seconds != null
+                        ? Math.round(stats.mean_seconds / 60) + " min"
+                        : "Unavailable"}
+                    </p>
+                    {Object.entries(stats?.outcomes || {}).map(([r, n]) => (
+                      <div className="row" key={r}>
+                        {pretty(r)}
+                        <b>{n}</b>
+                      </div>
+                    ))}
+                    <a href={api + "/api/v1" + path + "/monitoring-export"}>
+                      Export setups CSV
+                    </a>
+                  </details>
+                  <input
+                    placeholder="Date, symbol, direction or state"
+                    value={filter}
+                    onChange={(e) => search(e.target.value)}
+                  />
+                </>
+              )}
+              {!shown.length && (
+                <div className="empty">
+                  <Layers3 size={30} />
+                  <h3>{data ? "No matching setups" : "Loading workspace…"}</h3>
+                  <p>
+                    Tap a completed {timeframe} candle or select New setup to
+                    begin.
+                  </p>
+                </div>
+              )}
+              {shown.map((x) => (
+                <article className="item" key={x.id}>
+                  <button
+                    className="row"
+                    onClick={() => {
+                      select(chosen === x.id ? "" : x.id);
+                      pick(x.symbol);
+                    }}
+                  >
+                    <strong>
+                      {x.symbol} <small>{periodOf(x)}</small>{" "}
+                      <span className={x.direction === "BUY" ? "green" : "red"}>
+                        {x.direction}
+                      </span>
+                    </strong>
+                    <ChevronRight size={15} />
+                  </button>
+                  <div className="state">
+                    {pretty(x.state)} · {x.reset_count} resets
+                  </div>
+                  {(!online ||
+                    !health?.db ||
+                    !health.worker ||
+                    health.quotes[x.symbol]?.status !== "FRESH") &&
+                    !terminal.includes(x.state) && (
+                      <small className="red">Validity unverified</small>
+                    )}
+                  <div className="levels">
+                    <span>
+                      SL <b>{x.effective_sl}</b>
+                    </span>
+                    <span>
+                      CL <b>{x.cl}</b>
+                    </span>
+                    <span>
+                      TP <b>{x.effective_tp || "—"}</b>
+                    </span>
+                  </div>
+                  {(!x.effective_tp || !x.expires_at) && (
+                    <small>
+                      Incomplete · {!x.effective_tp ? "target " : ""}
+                      {!x.expires_at ? "expiry " : ""}missing
+                    </small>
+                  )}
+                  {x.expires_at && (
+                    <p>
+                      Expiry {local(x.expires_at, zone).replace("T", " ")} ·{" "}
+                      {Math.max(
+                        0,
+                        Math.ceil(
+                          (Date.parse(x.expires_at) -
+                            Date.parse(health?.server_time || "")) /
+                            60000,
+                        ),
+                      )}{" "}
+                      min
+                    </p>
+                  )}
+                  {tab === "History" &&
+                    (x.state === "MANUALLY_ENTERED" ? (
+                      <small>Already in journal</small>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        className="mt-3"
+                        onClick={() => {
+                          pick(x.symbol);
+                          select(x.id);
+                          open("Add to journal");
+                        }}
+                      >
+                        Add to journal
+                      </Button>
+                    ))}
+                  {chosen === x.id && (
+                    <>
+                      <p>
+                        Reference{" "}
+                        {local(x.config.reference_open_at, zone).replace(
+                          "T",
+                          " ",
+                        )}
+                        <br />
+                        Raw SL {x.raw_sl} · {x.config.price_basis} · Spread{" "}
+                        {x.config.spread}
+                        <br />
+                        {x.confirmed_at &&
+                          "Confirmed " +
+                            local(x.confirmed_at, zone).replace("T", " ")}{" "}
+                        {pretty(x.reason)}
+                      </p>
+                      <div className="actions">
+                        {!terminal.includes(x.state) && (
+                          <>
+                            {x.state === "CREATED" && (
+                              <Button onClick={() => action(x, "start")}>
+                                Start monitoring
+                              </Button>
+                            )}
+                            <Button
+                              variant="outline"
+                              onClick={() => open("Edit")}
+                            >
+                              Edit
+                            </Button>
+                            <button
+                              onClick={() => {
+                                if (confirm("Cancel this setup?"))
+                                  action(x, "cancel");
+                              }}
+                            >
+                              Cancel setup
+                            </button>
+                          </>
+                        )}
+                        {owner && (
+                          <Button
+                            variant="outline"
+                            onClick={() => open("Risk preview")}
+                          >
+                            Risk preview
+                          </Button>
+                        )}
+                        {x.state === "CONFIRMED" && (
+                          <Button onClick={() => open("Record manual entry")}>
+                            Record manual entry
+                          </Button>
+                        )}
+                      </div>
+                      <h3>Event timeline</h3>
+                      {events?.map((e) => (
+                        <div className="event" key={e.id}>
+                          {pretty(e.reason)}
+                          <small>
+                            {local(e.occurred_at, zone).replace("T", " ")} ·{" "}
+                            {e.source} · v{e.config_version}
+                          </small>
+                        </div>
+                      ))}
+                    </>
+                  )}
+                </article>
+              ))}
+            </aside>
+          </div>
+        )}
+        <footer>
+          Monitoring only · {chartTab ? timeframe : "M1 / M15"} · Charts by{" "}
+          <a href="https://www.tradingview.com/">TradingView</a>
+        </footer>
+      </main>
+      {["New", "Edit"].includes(modal) && (
+        <Editor
+          timeframe={modal === "Edit" ? periodOf(setup) : timeframe}
+          path={path}
+          symbol={symbol}
+          zone={zone}
+          close={close}
+          setup={modal === "Edit" ? setup : undefined}
+          bar={
+            bar || (modal === "Edit" ? setup?.checkpoint.reference : undefined)
+          }
+          onStarted={(id) => {
+            select(id);
+            go(timeframe === "M1" ? "Asterix" : "Charts");
+            search("");
+          }}
+          spread={data?.preferences.default_spread}
+        />
+      )}
+      {((owner && modal === "Risk preview") ||
+        ["Record manual entry", "Add to journal"].includes(modal)) && (
+        <TradeForm
+          timeframe={periodOf(setup)}
+          kind={modal}
+          onSaved={() => {
+            if (modal === "Add to journal") {
+              go("Journal");
+              search("");
+            }
+          }}
+          path={path}
+          setup={setup}
+          symbol={symbol}
+          zone={zone}
+          close={close}
+        />
+      )}
+      {modal === "Settings" && (
+        <Sheet name="Workspace settings" close={close}>
+          <Form
+            label="Save preferences"
+            action={async (v) => {
+              await request(path + "/preferences", "PATCH", v);
+              close();
+            }}
+          >
+            <label>
+              Timezone
+              <input name="timezone" defaultValue={zone} />
+            </label>
+            <label>
+              Default spread · price
+              <input
+                type="number"
+                min="0"
+                step="any"
+                name="default_spread"
+                defaultValue={data?.preferences.default_spread || "0"}
+              />
+            </label>
+            <p>
+              Workspace URLs provide no identity verification. Anyone with
+              access can change records.
+            </p>
+          </Form>
+        </Sheet>
+      )}
     </>
-  )
+  );
 }
-
-export default App
+export default function App() {
+  return (
+    <Routes>
+      <Route
+        path="/"
+        element={
+          <main className="home">
+            <Brand />
+            <h1>Select a workspace</h1>
+            <p>Monitoring only · Shared URLs have no login protection.</p>
+            {slugs.map((s) => (
+              <Link key={s} to={"/" + workspaceNames[s].toLowerCase()}>
+                {workspaceNames[s]}
+                <ChevronRight />
+              </Link>
+            ))}
+          </main>
+        }
+      />
+      {slugs
+        .filter((s) => s !== "owner")
+        .map((s) => (
+          <Route
+            key={workspaceNames[s]}
+            path={"/" + workspaceNames[s].toLowerCase()}
+            element={<Desk key={s} slug={s} />}
+          />
+        ))}
+      {slugs.map((s) => (
+        <Route key={s} path={"/" + s} element={<Desk key={s} slug={s} />} />
+      ))}
+      <Route
+        path="*"
+        element={
+          <main>
+            Unknown workspace · <Link to="/">Go home</Link>
+          </main>
+        }
+      />
+    </Routes>
+  );
+}
