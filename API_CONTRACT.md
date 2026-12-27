@@ -1,6 +1,6 @@
 # Syntrix API v1
 
-Read backend-python/openapi.json or the running service at /docs for request schemas. Use one worker. GET /health returns process status. GET /ready includes db, worker, mode, last_poll, server_time and quotes. A missing dependency or stale instrument makes readiness 503. All other HTTP paths below use /api/v1. No authentication is provided. A slug scopes data without identifying callers.
+Read backend-python/openapi.json or the running service at /docs for request schemas. Use one worker. GET /ping returns HTTP 200 with the plain-text body `pong`. GET /health returns process status. GET /ready includes db, worker, mode, last_poll, server_time and quotes. A missing dependency or stale instrument makes readiness 503. All other HTTP paths below use /api/v1. No authentication is provided. A slug scopes data without identifying callers.
 
 Market reads
 - GET /instruments returns canonical and broker symbols with digits and tick size when available.
