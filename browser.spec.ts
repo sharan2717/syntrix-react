@@ -24,7 +24,7 @@ for (const width of [320, 375, 390, 430, 1440])
     ).toBeLessThanOrEqual(width);
     if (width !== 1440)
       await expect(page.getByText("Journal", { exact: true })).toBeVisible();
-    await page.getByText("New setup", { exact: true }).click();
+    await page.getByRole("button", { name: "New setup for EURUSD" }).click();
     await page.getByText("Use latest completed candle").click();
     await expect(page.getByLabel("Raw SL")).not.toHaveValue("");
     await page.getByText("Start monitoring").click();
@@ -89,7 +89,7 @@ for (const user of ["owner", "ajith", "malai"])
       if (user !== "owner")
         await page.setViewportSize({ width: 375, height: 812 });
       await page.goto("/" + user);
-      await page.getByText("New setup", { exact: true }).click();
+      await page.getByRole("button", { name: "New setup for EURUSD" }).click();
       await page.getByText("Use latest completed candle").click();
       await page.getByLabel("Raw SL").fill("1.08000");
       await page.getByLabel("Confirmation line").fill("1.09000");
@@ -142,7 +142,7 @@ test("Asterix keeps M1 setups separate from M15", async ({ page }) => {
   await page.getByRole("button", { name: "Asterix", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Asterix" })).toBeVisible();
   await expect(page.locator(".picked .instrument small")).toHaveText("M1");
-  await page.getByText("New setup", { exact: true }).click();
+  await page.getByRole("button", { name: "New setup for EURUSD" }).click();
   await page.getByText("Use latest completed candle").click();
   await expect(page.locator(".sheet .note")).toContainText("M1 ");
   await page.getByLabel("Raw SL").fill("1.075");
@@ -153,7 +153,7 @@ test("Asterix keeps M1 setups separate from M15", async ({ page }) => {
     "aria-label",
     "SL 1.075 CL 1.091",
   );
-  await page.getByRole("button", { name: "Charts", exact: true }).click();
+  await page.getByRole("button", { name: "Syntrix", exact: true }).click();
   await expect(page.locator(".picked .instrument small")).toHaveText("M15");
   await expect(
     page.locator(".item strong small").getByText("M1", { exact: true }),
@@ -196,4 +196,45 @@ test("pair trend windows use the assigned feeds and support expand, collapse and
   await expect(fx.getByRole("status")).toHaveText("Live");
   await page.getByRole("button", { name: "Asterix" }).click();
   await expect(indices.locator("img")).toHaveAttribute("src", feeds + "1");
+});
+
+test("STX creates setups for the chosen instrument and separates monitoring by timeframe", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 850 });
+  await page.goto("/owner");
+  await expect(page.locator("header .brand")).toHaveText("STX");
+  await expect(page.getByRole("button", { name: /New setup for/ })).toHaveCount(
+    4,
+  );
+  await page.getByRole("button", { name: "New setup for GBPUSD" }).click();
+  await expect(page.getByRole("dialog")).toHaveAccessibleName(/GBPUSD M15/);
+  const day = await page.getByLabel("Expiry date").inputValue();
+  expect(day).toBe(
+    new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(
+      new Date(),
+    ),
+  );
+  await expect(page.getByLabel("Expiry time")).toHaveValue("");
+  await page.getByLabel("Raw SL").fill("1.20");
+  await page.getByLabel("Confirmation line").fill("1.32");
+  await page.getByText("Start monitoring").click();
+  await page.getByRole("button", { name: "Setups", exact: true }).click();
+  const m15 = page.getByRole("region", { name: "Syntrix setups" });
+  const m1 = page.getByRole("region", { name: "Asterix setups" });
+  const item = m15.locator(".item").filter({ hasText: "GBPUSD" }).first();
+  await expect(item).toHaveClass(/pending/);
+  await expect(item.locator(".monitor-flag")).toHaveText("Monitoring");
+  await expect(item).toContainText("Missing TP and expiry");
+  await expect(m1).toBeVisible();
+  await item.getByText("Edit", { exact: true }).click();
+  await page.getByLabel("Target", { exact: true }).fill("1.40");
+  await page.getByLabel("Expiry date").fill("2099-01-01");
+  await page.getByLabel("Expiry time").fill("13:00");
+  await page.getByText("Save & replay").click();
+  await expect(item).toHaveClass(/normal/);
+  await expect(item.locator(".monitor-flag")).toHaveText("Monitoring");
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(375);
 });

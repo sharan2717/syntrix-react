@@ -1,7 +1,8 @@
+import { eventLabel } from "./setupStatus";
 import { create } from "zustand";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-export const api = import.meta.env.VITE_API_URL || "http://127.0.0.1:5012";
+export const api = import.meta.env.VITE_API_URL || "http://127.0.0.1:5001";
 const socket =
   import.meta.env.VITE_WS_URL || api.replace(/^http/, "ws") + "/ws/v1";
 export const symbols = ["EURUSD", "GBPUSD", "NAS100", "US500"];
@@ -144,7 +145,7 @@ export function useStream(slug: string) {
               " " +
               change.timeframe +
               " / " +
-              pretty(change.reason),
+              eventLabel(change.reason),
           );
           clearTimeout(toast);
           toast = window.setTimeout(() => notify(""), 7000);

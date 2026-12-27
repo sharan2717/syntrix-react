@@ -141,6 +141,12 @@ export function Editor({
   spread,
   onStarted,
 }: Props & { onStarted: (id: string) => void; bar?: Candle; spread?: string }) {
+  const [expiryDay, setExpiryDay] = useState(() =>
+    local(setup?.expires_at || Date.now() / 1000, zone).slice(0, 10),
+  );
+  const [expiryTime, setExpiryTime] = useState(() =>
+    setup?.expires_at ? local(setup.expires_at, zone).slice(11) : "",
+  );
   const [ref, set] = useState(bar ? local(bar.time, zone) : "");
   const [side, direction] = useState(setup?.direction || "BUY");
   const { data } = useQuery({
@@ -167,7 +173,9 @@ export function Editor({
               Object.entries(v).map(([k, x]) => [k, x || null]),
             ),
             spread: v.spread || "0",
-            expires_at: v.expires_at ? instant(v.expires_at, zone) : null,
+            expires_at: expiryTime
+              ? instant(expiryDay + "T" + expiryTime, zone)
+              : null,
           };
           if (setup)
             await request(path + "/setups/" + setup.id + "/settings", "PATCH", {
@@ -262,13 +270,40 @@ export function Editor({
           {field("tp", "Target", c.tp)}
           {field("spread", "Spread · price", c.spread || spread || "0")}
         </div>
-        {field(
-          "expires_at",
-          "Expires · " + zone,
-          setup?.expires_at ? local(setup.expires_at, zone) : "",
-          false,
-          "datetime-local",
-        )}
+        <div className="pair expiry-fields">
+          <label>
+            Expiry date
+            <input
+              type="date"
+              value={expiryDay}
+              required={!!expiryTime}
+              onChange={(e) => setExpiryDay(e.target.value)}
+            />
+          </label>
+          <label>
+            Expiry time
+            <input
+              type="time"
+              value={expiryTime}
+              onChange={(e) => setExpiryTime(e.target.value)}
+            />
+          </label>
+        </div>
+        <div className="row expiry-help">
+          <small>
+            {zone} /{" "}
+            {expiryTime ? "Expiry set" : "No expiry until you enter a time"}
+          </small>
+          {expiryTime && (
+            <button
+              type="button"
+              className="link"
+              onClick={() => setExpiryTime("")}
+            >
+              Clear expiry
+            </button>
+          )}
+        </div>
         <details>
           <summary>Price basis & overrides</summary>
           {choice(

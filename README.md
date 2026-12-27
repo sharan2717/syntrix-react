@@ -1,6 +1,6 @@
 # Syntrix dashboard
 
-Run in trade-monitor with Node 26 LTS. Install with `npm ci`, copy .env.example to .env.local if needed and run `npm run dev`. Start the separate backend on loopback port 5012. Open http://localhost:5173/owner or /ajith and /malai. The root is a workspace selector. URLs provide no authentication.
+Run in trade-monitor with Node 26 LTS. Install with `npm ci`, copy .env.example to .env.local if needed and run `npm run dev`. Start the separate backend on loopback port 5001. Open http://localhost:5173/owner or /ajith and /malai. The root is a workspace selector. URLs provide no authentication.
 
 Choose Charts for M15 or Asterix for M1. Tap a completed candle or use New setup and select the most recent completed candle. Confirm the timestamp, direction and levels. Expand a setup to inspect events or edit its rules. History lists terminal setups. Journal records manually entered trades. No action sends a broker order.
 
@@ -16,4 +16,4 @@ All three workspaces can use Add to journal from History. New records capture th
 
 ## Pair trend feeds
 
-Charts and Asterix show two independent MJPEG windows. EURUSD / GBPUSD uses /video_feed_2 and NAS100 / US500 uses /video_feed_1. Local Vite development on loopback uses the source on http://127.0.0.1:5001. Hosted builds use https://appraisal-joining-waving.ngrok-free.dev. Set VITE_TREND_BASE_URL to change the origin before starting or building. Leave the monitoring API on its separate port. These streams are display only and never determine setup validity. Live indicates an image was received. It cannot guarantee source freshness. Collapse either feed to disconnect. Streaming consumes bandwidth on the serving origin.
+Charts and Asterix show two independent MJPEG windows. EURUSD / GBPUSD uses /video_feed_2 and NAS100 / US500 uses /video_feed_1. Local Vite development on loopback uses the source on http://127.0.0.1:5001. Hosted builds use https://appraisal-joining-waving.ngrok-free.dev. Set VITE_TREND_BASE_URL to change the origin before starting or building. The monitoring API now uses port 5001. If the video service runs separately, set VITE_TREND_BASE_URL to its own address or use a reverse proxy that routes both services. These streams are display only and never determine setup validity. Live indicates an image was received. It cannot guarantee source freshness. Collapse either feed to disconnect. Streaming consumes bandwidth on the serving origin.

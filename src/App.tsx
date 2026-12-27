@@ -15,13 +15,13 @@ import {
 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { setupStatus, eventLabel } from "./setupStatus";
 import { TrendWindow } from "./TrendWindow";
 import { Button } from "./components/ui/button";
 import { Editor, Form, Journal, TradeForm, Sheet } from "./Forms";
 import {
   local,
   api,
-  pretty,
   request,
   slugs,
   workspaceNames,
@@ -38,13 +38,13 @@ import {
   type EventRow,
 } from "./api";
 const Chart = lazy(() => import("./Chart"));
-const tabs = ["Charts", "Asterix", "Setups", "History", "Journal"];
+const tabs = ["Syntrix", "Asterix", "Setups", "History", "Journal"];
 const icons = [ChartCandlestick, Timer, Layers3, History, BookOpen];
 function Brand() {
   return (
     <Link to="/" className="brand">
       <Activity size={29} strokeWidth={2.7} />
-      Syntrix
+      STX
     </Link>
   );
 }
@@ -59,7 +59,7 @@ function Desk({ slug }: { slug: string }) {
     queryFn: () => request<Snapshot>(path + "/snapshot"),
     refetchInterval: 15000,
   });
-  const [tab, go] = useState("Charts"),
+  const [tab, go] = useState("Syntrix"),
     [chosen, select] = useState(""),
     [modal, open] = useState(""),
     [bar, setBar] = useState<Candle>(),
@@ -68,7 +68,7 @@ function Desk({ slug }: { slug: string }) {
     [expanded, expand] = useState(false);
   const [firstFeed, setFirstFeed] = useState(2);
   const [timeframe, changePeriod] = useState<Timeframe>("M15");
-  const chartTab = tab === "Charts" || tab === "Asterix";
+  const chartTab = tab === "Syntrix" || tab === "Asterix";
   const health = frame?.health || data?.health,
     zone = data?.preferences.timezone || "Asia/Kolkata";
   const all = data?.setups || [],
@@ -115,6 +115,7 @@ function Desk({ slug }: { slug: string }) {
         : all
   ).filter((x) =>
     [
+      setupStatus(x).label,
       x.symbol,
       periodOf(x),
       x.state,
@@ -125,6 +126,154 @@ function Desk({ slug }: { slug: string }) {
       .toLowerCase()
       .includes(filter.toLowerCase()),
   );
+  function renderSetup(x: Setup) {
+    const status = setupStatus(x);
+    const fresh =
+      online &&
+      health?.db &&
+      health.worker &&
+      health.quotes[x.symbol]?.status === "FRESH";
+    return (
+      <article className={"item setup-card " + status.tone} key={x.id}>
+        <button
+          className="row"
+          aria-expanded={chosen === x.id}
+          onClick={() => {
+            select(chosen === x.id ? "" : x.id);
+            pick(x.symbol);
+          }}
+        >
+          <strong>
+            {x.symbol} <small>{periodOf(x)}</small>{" "}
+            <span className={x.direction === "BUY" ? "green" : "red"}>
+              {x.direction}
+            </span>
+          </strong>
+          <ChevronRight size={15} />
+        </button>
+        <div className="setup-flags">
+          {status.tracking && (
+            <span
+              className={"monitor-flag " + (fresh ? "running" : "unverified")}
+            >
+              <Radio size={14} />
+              {fresh ? "Monitoring" : "Monitoring unverified"}
+            </span>
+          )}
+          <span className="state">{status.label}</span>
+        </div>
+        <div className="setup-sub">
+          {local(x.config.reference_open_at, zone).replace("T", " ")} /{" "}
+          {x.reset_count} {x.reset_count === 1 ? "reset" : "resets"}
+        </div>
+        <div className="levels">
+          <span>
+            SL <b>{x.effective_sl}</b>
+          </span>
+          <span>
+            CL <b>{x.cl}</b>
+          </span>
+          <span>
+            TP <b>{x.effective_tp || "—"}</b>
+          </span>
+        </div>
+        {status.incomplete && (
+          <small className="missing">
+            Missing{" "}
+            {[!x.effective_tp && "TP", !x.expires_at && "expiry"]
+              .filter(Boolean)
+              .join(" and ")}
+          </small>
+        )}
+        {x.expires_at && (
+          <p>
+            Expiry {local(x.expires_at, zone).replace("T", " ")}
+            {status.tracking &&
+              health?.server_time &&
+              " / " +
+                Math.max(
+                  0,
+                  Math.ceil(
+                    (Date.parse(x.expires_at) -
+                      Date.parse(health.server_time)) /
+                      60000,
+                  ),
+                ) +
+                " min left"}
+          </p>
+        )}
+        {tab === "History" &&
+          (x.state === "MANUALLY_ENTERED" ? (
+            <small>Already in journal</small>
+          ) : (
+            <Button
+              variant="outline"
+              className="mt-3"
+              onClick={() => {
+                pick(x.symbol);
+                select(x.id);
+                open("Add to journal");
+              }}
+            >
+              Add to journal
+            </Button>
+          ))}
+        {chosen === x.id && (
+          <>
+            <p>
+              Raw SL {x.raw_sl} · {x.config.price_basis} · Spread{" "}
+              {x.config.spread}
+              <br />
+              {x.confirmed_at &&
+                "Confirmed " +
+                  local(x.confirmed_at, zone).replace("T", " ")}{" "}
+            </p>
+            <div className="actions">
+              {!terminal.includes(x.state) && (
+                <>
+                  {x.state === "CREATED" && (
+                    <Button onClick={() => action(x, "start")}>
+                      Start monitoring
+                    </Button>
+                  )}
+                  <Button variant="outline" onClick={() => open("Edit")}>
+                    Edit
+                  </Button>
+                  <button
+                    onClick={() => {
+                      if (confirm("Cancel this setup?")) action(x, "cancel");
+                    }}
+                  >
+                    Cancel setup
+                  </button>
+                </>
+              )}
+              {owner && (
+                <Button variant="outline" onClick={() => open("Risk preview")}>
+                  Risk preview
+                </Button>
+              )}
+              {x.state === "CONFIRMED" && (
+                <Button onClick={() => open("Record manual entry")}>
+                  Record manual entry
+                </Button>
+              )}
+            </div>
+            <h3>Event timeline</h3>
+            {events?.map((e) => (
+              <div className="event" key={e.id}>
+                {eventLabel(e.reason)}
+                <small>
+                  {local(e.occurred_at, zone).replace("T", " ")} · {e.source} ·
+                  v{e.config_version}
+                </small>
+              </div>
+            ))}
+          </>
+        )}
+      </article>
+    );
+  }
   return (
     <>
       {alert && (
@@ -142,7 +291,7 @@ function Desk({ slug }: { slug: string }) {
                 key={name}
                 className={tab === name ? "on" : ""}
                 onClick={() => {
-                  if (name === "Charts" || name === "Asterix") {
+                  if (name === "Syntrix" || name === "Asterix") {
                     const next = name === "Asterix" ? "M1" : "M15";
                     if (next !== periodOf(setup)) select("");
                     changePeriod(next);
@@ -167,7 +316,7 @@ function Desk({ slug }: { slug: string }) {
       <main>
         <div className="row title">
           <div>
-            <h1>{tab === "Charts" ? "Market overview" : tab}</h1>
+            <h1>{tab === "Syntrix" ? "Market overview" : tab}</h1>
             <div className="line">
               <span
                 className={
@@ -195,12 +344,6 @@ function Desk({ slug }: { slug: string }) {
               </small>
             </div>
           </div>
-          {tab !== "Journal" && (
-            <Button disabled={!data || !online} onClick={() => open("New")}>
-              <Plus size={18} />
-              New setup
-            </Button>
-          )}
         </div>
         {(error || notice) && (
           <p role="alert" onClick={() => tell("")}>
@@ -224,17 +367,19 @@ function Desk({ slug }: { slug: string }) {
             ))}
           </div>
         ) : (
-          <div className="switch">
-            {symbols.map((s) => (
-              <button
-                key={s}
-                className={s === symbol ? "on" : ""}
-                onClick={() => choose(s)}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
+          tab === "Journal" && (
+            <div className="switch">
+              {symbols.map((s) => (
+                <button
+                  key={s}
+                  className={s === symbol ? "on" : ""}
+                  onClick={() => choose(s)}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          )
         )}
         {tab === "Journal" ? (
           <Journal
@@ -288,6 +433,27 @@ function Desk({ slug }: { slug: string }) {
                                   <strong>{s}</strong>
                                   <small>{timeframe}</small>
                                 </button>
+                                <Button
+                                  className="pair-new"
+                                  aria-label={"New setup for " + s}
+                                  disabled={!data || !online}
+                                  onClick={() => {
+                                    choose(s);
+                                    setBar(
+                                      qc
+                                        .getQueryData<Candle[]>([
+                                          "bars",
+                                          s,
+                                          timeframe,
+                                        ])
+                                        ?.findLast((c) => c.closed),
+                                    );
+                                    open("New");
+                                  }}
+                                >
+                                  <Plus size={15} />
+                                  New setup
+                                </Button>
                                 <button
                                   aria-label={
                                     expanded
@@ -348,7 +514,13 @@ function Desk({ slug }: { slug: string }) {
             )}
             <aside className="panel">
               <div className="row">
-                <h2>{chartTab ? "Active setups" : "Monitoring"}</h2>
+                <h2>
+                  {chartTab
+                    ? "Active setups"
+                    : tab === "History"
+                      ? "Completed setups"
+                      : "Monitoring"}
+                </h2>
                 <span className="badge">{shown.length}</span>
               </div>
               {!chartTab && (
@@ -367,7 +539,7 @@ function Desk({ slug }: { slug: string }) {
                     </p>
                     {Object.entries(stats?.outcomes || {}).map(([r, n]) => (
                       <div className="row" key={r}>
-                        {pretty(r)}
+                        {eventLabel(r)}
                         <b>{n}</b>
                       </div>
                     ))}
@@ -382,7 +554,7 @@ function Desk({ slug }: { slug: string }) {
                   />
                 </>
               )}
-              {!shown.length && (
+              {tab !== "Setups" && !shown.length && (
                 <div className="empty">
                   <Layers3 size={30} />
                   <h3>{data ? "No matching setups" : "Loading workspace…"}</h3>
@@ -392,149 +564,37 @@ function Desk({ slug }: { slug: string }) {
                   </p>
                 </div>
               )}
-              {shown.map((x) => (
-                <article className="item" key={x.id}>
-                  <button
-                    className="row"
-                    onClick={() => {
-                      select(chosen === x.id ? "" : x.id);
-                      pick(x.symbol);
-                    }}
-                  >
-                    <strong>
-                      {x.symbol} <small>{periodOf(x)}</small>{" "}
-                      <span className={x.direction === "BUY" ? "green" : "red"}>
-                        {x.direction}
-                      </span>
-                    </strong>
-                    <ChevronRight size={15} />
-                  </button>
-                  <div className="state">
-                    {pretty(x.state)} · {x.reset_count} resets
-                  </div>
-                  {(!online ||
-                    !health?.db ||
-                    !health.worker ||
-                    health.quotes[x.symbol]?.status !== "FRESH") &&
-                    !terminal.includes(x.state) && (
-                      <small className="red">Validity unverified</small>
-                    )}
-                  <div className="levels">
-                    <span>
-                      SL <b>{x.effective_sl}</b>
-                    </span>
-                    <span>
-                      CL <b>{x.cl}</b>
-                    </span>
-                    <span>
-                      TP <b>{x.effective_tp || "—"}</b>
-                    </span>
-                  </div>
-                  {(!x.effective_tp || !x.expires_at) && (
-                    <small>
-                      Incomplete · {!x.effective_tp ? "target " : ""}
-                      {!x.expires_at ? "expiry " : ""}missing
-                    </small>
-                  )}
-                  {x.expires_at && (
-                    <p>
-                      Expiry {local(x.expires_at, zone).replace("T", " ")} ·{" "}
-                      {Math.max(
-                        0,
-                        Math.ceil(
-                          (Date.parse(x.expires_at) -
-                            Date.parse(health?.server_time || "")) /
-                            60000,
-                        ),
-                      )}{" "}
-                      min
-                    </p>
-                  )}
-                  {tab === "History" &&
-                    (x.state === "MANUALLY_ENTERED" ? (
-                      <small>Already in journal</small>
-                    ) : (
-                      <Button
-                        variant="outline"
-                        className="mt-3"
-                        onClick={() => {
-                          pick(x.symbol);
-                          select(x.id);
-                          open("Add to journal");
-                        }}
+              {tab === "Setups" ? (
+                <div className="setup-columns">
+                  {(["M15", "M1"] as const).map((period) => {
+                    const rows = shown.filter((x) => periodOf(x) === period);
+                    const name = period === "M15" ? "Syntrix" : "Asterix";
+                    return (
+                      <section
+                        key={period}
+                        aria-label={name + " setups"}
+                        className="setup-section"
                       >
-                        Add to journal
-                      </Button>
-                    ))}
-                  {chosen === x.id && (
-                    <>
-                      <p>
-                        Reference{" "}
-                        {local(x.config.reference_open_at, zone).replace(
-                          "T",
-                          " ",
-                        )}
-                        <br />
-                        Raw SL {x.raw_sl} · {x.config.price_basis} · Spread{" "}
-                        {x.config.spread}
-                        <br />
-                        {x.confirmed_at &&
-                          "Confirmed " +
-                            local(x.confirmed_at, zone).replace("T", " ")}{" "}
-                        {pretty(x.reason)}
-                      </p>
-                      <div className="actions">
-                        {!terminal.includes(x.state) && (
-                          <>
-                            {x.state === "CREATED" && (
-                              <Button onClick={() => action(x, "start")}>
-                                Start monitoring
-                              </Button>
-                            )}
-                            <Button
-                              variant="outline"
-                              onClick={() => open("Edit")}
-                            >
-                              Edit
-                            </Button>
-                            <button
-                              onClick={() => {
-                                if (confirm("Cancel this setup?"))
-                                  action(x, "cancel");
-                              }}
-                            >
-                              Cancel setup
-                            </button>
-                          </>
-                        )}
-                        {owner && (
-                          <Button
-                            variant="outline"
-                            onClick={() => open("Risk preview")}
-                          >
-                            Risk preview
-                          </Button>
-                        )}
-                        {x.state === "CONFIRMED" && (
-                          <Button onClick={() => open("Record manual entry")}>
-                            Record manual entry
-                          </Button>
-                        )}
-                      </div>
-                      <h3>Event timeline</h3>
-                      {events?.map((e) => (
-                        <div className="event" key={e.id}>
-                          {pretty(e.reason)}
-                          <small>
-                            {local(e.occurred_at, zone).replace("T", " ")} ·{" "}
-                            {e.source} · v{e.config_version}
-                          </small>
+                        <div className="row">
+                          <h2>
+                            {name} <small>{period}</small>
+                          </h2>
+                          <span className="badge">{rows.length}</span>
                         </div>
-                      ))}
-                    </>
-                  )}
-                </article>
-              ))}
+                        {rows.length ? (
+                          rows.map(renderSetup)
+                        ) : (
+                          <p>
+                            {data ? "No matching setups" : "Loading setups..."}
+                          </p>
+                        )}
+                      </section>
+                    );
+                  })}
+                </div>
+              ) : (
+                shown.map(renderSetup)
+              )}
             </aside>
           </div>
         )}
@@ -556,7 +616,7 @@ function Desk({ slug }: { slug: string }) {
           }
           onStarted={(id) => {
             select(id);
-            go(timeframe === "M1" ? "Asterix" : "Charts");
+            go(timeframe === "M1" ? "Asterix" : "Syntrix");
             search("");
           }}
           spread={data?.preferences.default_spread}
