@@ -19,7 +19,7 @@ Use /workspaces/{slug} for owner, friend1 (Ajith) or friend2 (Malai). The fronte
 | PATCH /setups/{id}/settings | Include revision and changed settings. Clears nullable values with null. Creates a new immutable configuration and replays from reference |
 | POST /setups/{id}/cancel | Stop setup monitoring |
 | GET /setups/{id}/events | Newest first, limit and offset. Includes sequence, id, occurred_at, recorded_at, source, reason, config_version and payload |
-| GET and PATCH /preferences | timezone, default_spread |
+| GET, PATCH and POST /preferences | timezone, default_spread. POST accepts the same settings as PATCH for clients unable to send PATCH. |
 | GET /analytics and /monitoring-export | Workspace statistics and CSV |
 | POST /risk-preview | Owner only. symbol, direction, sl, optional entry, tp, mode FIXED/BALANCE/EQUITY, amount and optional capital |
 | GET and POST /journal | Each workspace. List with offset and limit or record manual trade |
@@ -40,3 +40,7 @@ Success uses 200. Errors include detail. 404 covers unknown workspace and mismat
 ## WebSocket
 
 Connect to /ws/v1/workspaces/{slug} with an allowed Origin. Every second a heartbeat sends workspace, cursor, health, bars (M15) and minute_bars (M1) by symbol, changes and resync. Each change includes event_id, sequence, type, symbol, setup_id, timeframe, reason, source and occurred_at. Feed frames coalesce. Cursor is the maximum durable sequence for that workspace. Gaps can belong to other workspaces. Always refetch snapshot on connect, reconnect, cursor change or resync. More than 100 pending changes forces resync. Use paginated events for full history. Only new LIVE changes may notify, deduplicated by event_id. The socket accepts no trading commands.
+
+## Deletion
+
+Within each workspace, DELETE /setups/{id} stops monitoring and removes the setup from Setups and History. DELETE /journal/{id} removes only the journal entry. Each returns HTTP 200 with {"deleted": "<id>"}. Missing, previously deleted or out-of-workspace records return 404. Deletion is audited and logical. Records and screenshots remain stored but are unavailable through record endpoints, lists, analytics and exports. Linked records are independent. No broker action occurs.

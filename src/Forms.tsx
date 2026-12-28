@@ -1,3 +1,4 @@
+import { DeleteRecord } from "./DeleteRecord";
 import {
   lazy,
   Suspense,
@@ -707,6 +708,12 @@ export function Journal({
                 Void
               </button>
             )}
+            <DeleteRecord
+              path={path + "/journal/" + t.id}
+              label="Delete journal entry"
+              message={`Delete the ${t.symbol} ${t.direction} journal entry and hide its screenshot? The setup will stay. This cannot be undone in the app.`}
+              onDeleted={close}
+            />
           </article>
         ))}
       {(selected || adding) && (

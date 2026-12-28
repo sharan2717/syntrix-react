@@ -1,3 +1,4 @@
+import { DeleteRecord } from "./DeleteRecord";
 import { useState, lazy, Suspense } from "react";
 import { Link, Routes, Route } from "react-router-dom";
 import {
@@ -23,6 +24,7 @@ import {
   local,
   api,
   request,
+  savePreferences,
   slugs,
   workspaceNames,
   symbols,
@@ -38,6 +40,10 @@ import {
   type EventRow,
 } from "./api";
 const Chart = lazy(() => import("./Chart"));
+const zones = [
+  { label: "IST", value: "Asia/Kolkata" },
+  { label: "EST", value: "Etc/GMT+5" },
+];
 const tabs = ["Syntrix", "Asterix", "Setups", "History", "Journal"];
 const icons = [ChartCandlestick, Timer, Layers3, History, BookOpen];
 function Brand() {
@@ -48,6 +54,29 @@ function Brand() {
     </Link>
   );
 }
+export function TimezoneButtons({ zone }: { zone: string }) {
+  const [selected, setSelected] = useState(zone);
+  return (
+    <fieldset>
+      <legend className="mb-2">Timezone</legend>
+      <input type="hidden" name="timezone" value={selected} />
+      <div className="grid grid-cols-2 gap-2">
+        {zones.map(({ label, value }) => (
+          <Button
+            key={value}
+            type="button"
+            aria-pressed={selected === value}
+            variant={selected === value ? "primary" : "outline"}
+            onClick={() => setSelected(value)}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 function Desk({ slug }: { slug: string }) {
   const { symbol, pick } = useDesk();
   const qc = useQueryClient(),
@@ -70,7 +99,12 @@ function Desk({ slug }: { slug: string }) {
   const [timeframe, changePeriod] = useState<Timeframe>("M15");
   const chartTab = tab === "Syntrix" || tab === "Asterix";
   const health = frame?.health || data?.health,
-    zone = data?.preferences.timezone || "Asia/Kolkata";
+    savedZone = data?.preferences.timezone,
+    { value: zone, label: zoneLabel } =
+      zones.find((z) => z.value === savedZone) ??
+      (savedZone === "EST" || savedZone === "America/New_York"
+        ? zones[1]
+        : zones[0]);
   const all = data?.setups || [],
     active = all.filter((x) => !terminal.includes(x.state)),
     setup = all.find((x) => x.id === chosen);
@@ -135,22 +169,36 @@ function Desk({ slug }: { slug: string }) {
       health.quotes[x.symbol]?.status === "FRESH";
     return (
       <article className={"item setup-card " + status.tone} key={x.id}>
-        <button
-          className="row"
-          aria-expanded={chosen === x.id}
-          onClick={() => {
-            select(chosen === x.id ? "" : x.id);
-            pick(x.symbol);
-          }}
-        >
-          <strong>
-            {x.symbol} <small>{periodOf(x)}</small>{" "}
-            <span className={x.direction === "BUY" ? "green" : "red"}>
-              {x.direction}
-            </span>
-          </strong>
-          <ChevronRight size={15} />
-        </button>
+        <div className="setup-heading">
+          <button
+            className="row"
+            aria-expanded={chosen === x.id}
+            onClick={() => {
+              select(chosen === x.id ? "" : x.id);
+              pick(x.symbol);
+            }}
+          >
+            <strong>
+              {x.symbol} <small>{periodOf(x)}</small>{" "}
+              <span className={x.direction === "BUY" ? "green" : "red"}>
+                {x.direction}
+              </span>
+            </strong>
+            <ChevronRight size={15} />
+          </button>
+          {!chartTab && (
+            <DeleteRecord
+              iconOnly
+              path={path + "/setups/" + x.id}
+              label={tab === "History" ? "Delete from history" : "Delete setup"}
+              message={`Delete the ${x.symbol} ${periodOf(x)} ${x.direction} setup from Setups and History? Monitoring will stop. Journal entries will stay. This cannot be undone in the app.`}
+              onDeleted={() => {
+                if (chosen === x.id) select("");
+                close();
+              }}
+            />
+          )}
+        </div>
         <div className="setup-flags">
           {status.tracking && (
             <span
@@ -307,6 +355,12 @@ function Desk({ slug }: { slug: string }) {
           })}
         </nav>
         <div className="tools">
+          <span
+            className="mr-1 text-sm font-semibold text-[#62ebbf]"
+            title="Workspace timezone"
+          >
+            {zoneLabel}
+          </span>
           <span className="badge">{workspaceNames[slug]}</span>
           <button aria-label="Settings" onClick={() => open("Settings")}>
             <Settings2 size={18} />
@@ -340,7 +394,8 @@ function Desk({ slug }: { slug: string }) {
                     : "Waiting"}
               </em>
               <small>
-                {health && local(health.server_time, zone).slice(11)} {zone}
+                {health && local(health.server_time, zone).slice(11)}{" "}
+                {zoneLabel}
               </small>
             </div>
           </div>
@@ -645,14 +700,15 @@ function Desk({ slug }: { slug: string }) {
           <Form
             label="Save preferences"
             action={async (v) => {
-              await request(path + "/preferences", "PATCH", v);
+              const preferences = await savePreferences(path, v);
+              qc.setQueryData<Snapshot>(
+                [slug, "snapshot"],
+                (current) => current && { ...current, preferences },
+              );
               close();
             }}
           >
-            <label>
-              Timezone
-              <input name="timezone" defaultValue={zone} />
-            </label>
+            <TimezoneButtons key={zone} zone={zone} />
             <label>
               Default spread · price
               <input

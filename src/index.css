@@ -739,3 +739,24 @@ form button {
     font-size: 12px;
   }
 }
+
+.setup-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.setup-heading .setup-delete {
+  width: 44px;
+  margin-right: -12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #ffaaaa;
+}
+.setup-heading .setup-delete:hover,
+.setup-heading .setup-delete:focus-visible {
+  background: #ff67671a;
+}
+.setup-heading [role="alert"] {
+  grid-column: 1 / -1;
+}

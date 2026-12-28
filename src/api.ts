@@ -3,10 +3,12 @@ import { create } from "zustand";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 export const api = (
-  import.meta.env.VITE_API_URL || "https://stereo-staining-datebook.ngrok-free.dev"
+  import.meta.env.VITE_API_URL ||
+  "https://stereo-staining-datebook.ngrok-free.dev"
 ).replace(/\/+$/, "");
 const socket =
-  import.meta.env.VITE_WS_URL?.replace(/\/+$/, "") || api.replace(/^http/, "ws") + "/ws/v1";
+  import.meta.env.VITE_WS_URL?.replace(/\/+$/, "") ||
+  api.replace(/^http/, "ws") + "/ws/v1";
 export const symbols = ["EURUSD", "GBPUSD", "NAS100", "US500"];
 export const workspaceNames: Record<string, string> = {
   owner: "Owner",
@@ -95,6 +97,45 @@ type Frame = {
 export const useDesk = create<{ symbol: string; pick: (s: string) => void }>(
   (set) => ({ symbol: "EURUSD", pick: (s) => set({ symbol: s }) }),
 );
+export async function savePreferences(
+  path: string,
+  values: Record<string, string>,
+) {
+  const url = path + "/preferences";
+  const body = {
+    timezone: values.timezone,
+    default_spread: values.default_spread || "0",
+  };
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await request<Snapshot["preferences"]>(
+        url,
+        attempt ? "POST" : "PATCH",
+        body,
+      );
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      // A dropped response can follow a successful commit. Check before resending.
+      const saved = await request<Snapshot["preferences"]>(url).catch(
+        () => undefined,
+      );
+      if (
+        saved?.timezone === body.timezone &&
+        Number(saved.default_spread ?? "0") === Number(body.default_spread)
+      )
+        return saved;
+      if (attempt)
+        throw new Error(
+          saved
+            ? "Settings could be read, but both save attempts failed. Check that your backend is up to date and allows PATCH or POST."
+            : "Could not verify the save. Check your connection and the ngrok tunnel, then try again.",
+          { cause: error },
+        );
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
+}
+
 export async function request<T>(
   path: string,
   method = "GET",
